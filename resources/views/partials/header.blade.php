@@ -1,0 +1,10 @@
+<header>
+    <a class="brand" href="{{ route('home') }}">
+        <img src="{{ asset('images/logo.svg') }}" width="32" height="32" alt="Логотип">
+        Бюро заявок
+    </a>
+    <nav aria-label="Основное меню">
+        <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>Новая заявка</a>
+        <a href="{{ route('submissions.index') }}" @if(request()->routeIs('submissions.index')) aria-current="page" @endif>Все заявки</a>
+    </nav>
+</header>
