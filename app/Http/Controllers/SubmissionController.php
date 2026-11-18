@@ -2,50 +2,78 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SubmissionRequest;
+use App\Models\Submission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class SubmissionController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $disk = Storage::disk('local');
-        $submissions = [];
-
-        foreach ($disk->files('submissions') as $file) {
-            $submissions[] = json_decode($disk->get($file), true, 512, JSON_THROW_ON_ERROR);
-        }
-
-        return view('submissions.index', compact('submissions'));
-    }
-
-    public function store(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:254'],
-            'subject' => ['required', 'string', 'max:150'],
-            'message' => ['required', 'string', 'min:10', 'max:5000'],
-        ], [], [
-            'name' => 'Имя',
-            'email' => 'Электронная почта',
-            'subject' => 'Тема',
-            'message' => 'Сообщение',
+        $request->validate([
+            'reviewed' => ['nullable', 'in:0,1'],
+            'trash' => ['nullable', 'boolean'],
         ]);
 
-        $saved = Storage::disk('local')->put(
-            'submissions/'.Str::uuid().'.json',
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-        );
+        $query = Submission::withCount('comments')->latest('id');
 
-        if (! $saved) {
-            return to_route('home')->withInput($data)
-                ->withErrors(['storage' => 'Не удалось сохранить заявку. Попробуйте ещё раз.']);
+        if ($request->filled('reviewed')) {
+            $query->reviewed($request->boolean('reviewed'));
+        }
+        if ($request->boolean('trash')) {
+            $query->onlyTrashed();
         }
 
-        return to_route('submissions.index')->with('success', 'Заявка успешно сохранена.');
+        return view('submissions.index', [
+            'submissions' => $query->paginate(10)->withQueryString(),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('submissions.create');
+    }
+
+    public function store(SubmissionRequest $request): RedirectResponse
+    {
+        $submission = Submission::create($request->safe()->except('is_reviewed'));
+
+        return to_route('submissions.show', $submission)->with('success', 'Заявка сохранена в базе данных.');
+    }
+
+    public function show(Submission $submission): View
+    {
+        return view('submissions.show', ['submission' => $submission->load('comments')]);
+    }
+
+    public function edit(Submission $submission): View
+    {
+        return view('submissions.edit', compact('submission'));
+    }
+
+    public function update(SubmissionRequest $request, Submission $submission): RedirectResponse
+    {
+        $submission->update([
+            ...$request->validated(),
+            'is_reviewed' => $request->boolean('is_reviewed'),
+        ]);
+
+        return to_route('submissions.show', $submission)->with('success', 'Заявка обновлена.');
+    }
+
+    public function destroy(Submission $submission): RedirectResponse
+    {
+        $submission->delete();
+
+        return to_route('submissions.index')->with('success', 'Заявка перемещена в корзину.');
+    }
+
+    public function restore(int $submission): RedirectResponse
+    {
+        Submission::onlyTrashed()->findOrFail($submission)->restore();
+
+        return to_route('submissions.index')->with('success', 'Заявка восстановлена.');
     }
 }

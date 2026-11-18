@@ -1,1 +1,1 @@
-<footer>© {{ date('Y') }} Учебное приложение на Laravel · v1.0</footer>
+<footer>© {{ date('Y') }} Учебное приложение на Laravel · v{{ config('app.version') }}</footer>
